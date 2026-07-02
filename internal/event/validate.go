@@ -13,41 +13,20 @@ import (
 
 var validate = newValidator()
 
-// SDKPayload는 loop-ad_event_sdk가 전송하는 평면 JSON 이벤트 형식입니다.
+// SDKPayload는 hotel_rec_promo.v1 공통 envelope의 top-level JSON 형식입니다.
 type SDKPayload struct {
-	ProjectID        string  `json:"project_id" validate:"required"`
-	EventID          string  `json:"event_id" validate:"required"`
-	UserID           string  `json:"user_id" validate:"required"`
-	SessionID        string  `json:"session_id" validate:"required"`
-	EventTime        string  `json:"event_time" validate:"required,rfc3339nano"`
-	EventName        string  `json:"event_name" validate:"required"`
-	Channel          string  `json:"channel"`
-	CampaignID       string  `json:"campaign_id"`
-	AgeGroup         string  `json:"age_group"`
-	Gender           string  `json:"gender"`
-	Device           string  `json:"device"`
-	Category         string  `json:"category"`
-	ProductID        string  `json:"product_id"`
-	InventoryStatus  string  `json:"inventory_status"`
-	Price            float64 `json:"price"`
-	Quantity         int     `json:"quantity" validate:"gte=0"`
-	Revenue          float64 `json:"revenue"`
-	CouponID         string  `json:"coupon_id"`
-	OrderID          string  `json:"order_id"`
-	ExperimentID     string  `json:"experiment_id"`
-	VariantID        string  `json:"variant_id"`
-	ActionID         string  `json:"action_id"`
-	MappingID        string  `json:"mapping_id"`
-	AdID             string  `json:"ad_id"`
-	CreativeID       string  `json:"creative_id"`
-	BanditPolicyID   string  `json:"bandit_policy_id"`
-	BanditArmID      string  `json:"bandit_arm_id"`
-	BanditDecisionID string  `json:"bandit_decision_id"`
-	RewardValue      float64 `json:"reward_value"`
-	PropertiesJSON   string  `json:"properties_json" validate:"required,jsonobject"`
+	ProjectID      string `json:"project_id" validate:"required"`
+	SchemaVersion  string `json:"schema_version" validate:"required,eq=hotel_rec_promo.v1"`
+	EventID        string `json:"event_id" validate:"required"`
+	EventName      string `json:"event_name" validate:"required"`
+	EventTime      string `json:"event_time" validate:"required,rfc3339nano"`
+	Source         string `json:"source" validate:"required,eq=browser_sdk"`
+	UserID         string `json:"user_id" validate:"required"`
+	SessionID      string `json:"session_id" validate:"required"`
+	PropertiesJSON string `json:"properties_json" validate:"required,jsonobject"`
 }
 
-// ValidateSDKPayload는 Kafka에 보낼 원문 본문을 변경하지 않고 SDK 이벤트 형식만 검증합니다.
+// ValidateSDKPayload는 Kafka에 보낼 원문 본문을 변경하지 않고 공통 envelope만 검증합니다.
 func ValidateSDKPayload(body []byte) error {
 	var payload SDKPayload
 	decoder := json.NewDecoder(bytes.NewReader(body))

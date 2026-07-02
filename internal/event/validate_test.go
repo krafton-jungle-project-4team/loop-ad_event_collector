@@ -8,16 +8,32 @@ func TestValidateSDKPayloadAcceptsSDKPayload(t *testing.T) {
 	}
 }
 
+func TestValidateSDKPayloadAllowsBusinessKeysInsidePropertiesJSON(t *testing.T) {
+	body := `{"project_id":"demo","schema_version":"hotel_rec_promo.v1","event_id":"evt_001","event_name":"hotel_detail_view","event_time":"2026-06-27T10:00:00.000Z","source":"browser_sdk","user_id":"u_001","session_id":"s_001","properties_json":"{\"unknown_business_key\":\"kept\",\"hotel_cluster\":\"seoul-family\"}"}`
+
+	if err := ValidateSDKPayload([]byte(body)); err != nil {
+		t.Fatalf("ValidateSDKPayload() error = %v", err)
+	}
+}
+
 func TestValidateSDKPayloadRejectsMissingRequiredField(t *testing.T) {
-	body := `{"project_id":"demo","event_id":"evt_001","user_id":"u_001","session_id":"s_001","event_time":"2026-06-27T10:00:00.000Z","properties_json":"{}"}`
+	body := `{"project_id":"demo","schema_version":"hotel_rec_promo.v1","event_id":"evt_001","event_time":"2026-06-27T10:00:00.000Z","source":"browser_sdk","user_id":"u_001","session_id":"s_001","properties_json":"{}"}`
 
 	if err := ValidateSDKPayload([]byte(body)); err == nil {
 		t.Fatal("ValidateSDKPayload() error = nil, want missing event_name error")
 	}
 }
 
+func TestValidateSDKPayloadRejectsUnknownTopLevelField(t *testing.T) {
+	body := `{"project_id":"demo","schema_version":"hotel_rec_promo.v1","event_id":"evt_001","event_name":"promotion_click","event_time":"2026-06-27T10:00:00.000Z","source":"browser_sdk","user_id":"u_001","session_id":"s_001","campaign_id":"must-be-in-properties-json","properties_json":"{}"}`
+
+	if err := ValidateSDKPayload([]byte(body)); err == nil {
+		t.Fatal("ValidateSDKPayload() error = nil, want unknown top-level field error")
+	}
+}
+
 func TestValidateSDKPayloadRejectsInvalidPropertiesJSON(t *testing.T) {
-	body := `{"project_id":"demo","event_id":"evt_001","user_id":"u_001","session_id":"s_001","event_time":"2026-06-27T10:00:00.000Z","event_name":"page_view","properties_json":"[]"}`
+	body := `{"project_id":"demo","schema_version":"hotel_rec_promo.v1","event_id":"evt_001","event_name":"page_view","event_time":"2026-06-27T10:00:00.000Z","source":"browser_sdk","user_id":"u_001","session_id":"s_001","properties_json":"[]"}`
 
 	if err := ValidateSDKPayload([]byte(body)); err == nil {
 		t.Fatal("ValidateSDKPayload() error = nil, want properties_json error")
@@ -26,33 +42,12 @@ func TestValidateSDKPayloadRejectsInvalidPropertiesJSON(t *testing.T) {
 
 const validSDKPayload = `{
 	"project_id":"demo-shoppingmall",
+	"schema_version":"hotel_rec_promo.v1",
 	"event_id":"evt_001",
+	"event_name":"hotel_detail_view",
+	"event_time":"2026-06-27T10:00:00.000Z",
+	"source":"browser_sdk",
 	"user_id":"u_001",
 	"session_id":"s_001",
-	"event_time":"2026-06-27T10:00:00.000Z",
-	"event_name":"product_view",
-	"channel":"demo",
-	"campaign_id":"cmp_001",
-	"age_group":"30s",
-	"gender":"male",
-	"device":"mobile",
-	"category":"Home/Eco-Friendly",
-	"product_id":"GGOEGCBD142299",
-	"inventory_status":"in_stock",
-	"price":12900,
-	"quantity":1,
-	"revenue":12900,
-	"coupon_id":"",
-	"order_id":"",
-	"experiment_id":"",
-	"variant_id":"",
-	"action_id":"",
-	"mapping_id":"",
-	"ad_id":"",
-	"creative_id":"cr_001",
-	"bandit_policy_id":"",
-	"bandit_arm_id":"",
-	"bandit_decision_id":"",
-	"reward_value":0,
-	"properties_json":"{\"page\":{\"path\":\"/products/sku-1\"},\"sdk\":{\"name\":\"loop-ad_event_sdk\"}}"
+	"properties_json":"{\"campaign_id\":\"camp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"seoul-family\",\"page\":{\"path\":\"/hotels/123\"},\"sdk\":{\"name\":\"loop-ad_event_sdk\"}}"
 }`

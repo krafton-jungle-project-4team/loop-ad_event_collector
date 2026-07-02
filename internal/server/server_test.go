@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -48,7 +49,7 @@ func TestIngestAcceptsSDKPayloadAtRoot(t *testing.T) {
 	if len(producer.messages[0].Key) != 0 {
 		t.Fatalf("message key = %q", producer.messages[0].Key)
 	}
-	if string(producer.messages[0].Value) != body {
+	if !bytes.Equal(producer.messages[0].Value, []byte(body)) {
 		t.Fatalf("message value = %s", producer.messages[0].Value)
 	}
 	if resp.Header().Get("Access-Control-Allow-Origin") != "*" {
@@ -153,33 +154,12 @@ func (f *fakeProducer) Produce(_ context.Context, message producer.Message) erro
 
 const sdkPayload = `{
 	"project_id":"demo-shoppingmall",
+	"schema_version":"hotel_rec_promo.v1",
 	"event_id":"evt_001",
+	"event_name":"page_view",
+	"event_time":"2026-06-27T10:00:00.000Z",
+	"source":"browser_sdk",
 	"user_id":"u_001",
 	"session_id":"s_001",
-	"event_time":"2026-06-27T10:00:00.000Z",
-	"event_name":"page_view",
-	"channel":"demo",
-	"campaign_id":"cmp_001",
-	"age_group":"30s",
-	"gender":"male",
-	"device":"mobile",
-	"category":"Home/Eco-Friendly",
-	"product_id":"GGOEGCBD142299",
-	"inventory_status":"in_stock",
-	"price":12900,
-	"quantity":1,
-	"revenue":12900,
-	"coupon_id":"",
-	"order_id":"",
-	"experiment_id":"",
-	"variant_id":"",
-	"action_id":"",
-	"mapping_id":"",
-	"ad_id":"",
-	"creative_id":"cr_001",
-	"bandit_policy_id":"",
-	"bandit_arm_id":"",
-	"bandit_decision_id":"",
-	"reward_value":0,
-	"properties_json":"{\"page\":{\"path\":\"/products/sku-1\"},\"sdk\":{\"name\":\"loop-ad_event_sdk\"}}"
+	"properties_json":"{\"campaign_id\":\"cmp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"seoul-family\",\"page\":{\"path\":\"/hotels/123\"},\"sdk\":{\"name\":\"loop-ad_event_sdk\"}}"
 }`
