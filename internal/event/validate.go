@@ -15,15 +15,16 @@ var validate = newValidator()
 
 // SDKPayload는 hotel_rec_promo.v1 공통 envelope의 top-level JSON 형식입니다.
 type SDKPayload struct {
-	ProjectID      string `json:"project_id" validate:"required"`
-	SchemaVersion  string `json:"schema_version" validate:"required,eq=hotel_rec_promo.v1"`
-	EventID        string `json:"event_id" validate:"required"`
-	EventName      string `json:"event_name" validate:"required"`
-	EventTime      string `json:"event_time" validate:"required,rfc3339nano"`
-	Source         string `json:"source" validate:"required,eq=browser_sdk"`
-	UserID         string `json:"user_id" validate:"required"`
-	SessionID      string `json:"session_id" validate:"required"`
-	PropertiesJSON string `json:"properties_json" validate:"required,jsonobject"`
+	ProjectID      string  `json:"project_id" validate:"required"`
+	WriteKey       string  `json:"write_key" validate:"required"`
+	SchemaVersion  string  `json:"schema_version" validate:"required,eq=hotel_rec_promo.v1"`
+	EventID        string  `json:"event_id" validate:"required"`
+	EventName      string  `json:"event_name" validate:"required"`
+	EventTime      string  `json:"event_time" validate:"required,rfc3339nano"`
+	Source         string  `json:"source" validate:"required,oneof=browser_sdk redirect"`
+	UserID         string  `json:"user_id" validate:"required"`
+	SessionID      *string `json:"session_id"`
+	PropertiesJSON string  `json:"properties_json" validate:"required,jsonobject"`
 }
 
 // ValidateSDKPayload는 Kafka에 보낼 원문 본문을 변경하지 않고 공통 envelope만 검증합니다.
@@ -39,6 +40,19 @@ func ValidateSDKPayload(body []byte) error {
 	}
 	if err := validate.Struct(payload); err != nil {
 		return fmt.Errorf("event payload is invalid: %w", err)
+	}
+	if err := validateSessionID(payload); err != nil {
+		return fmt.Errorf("event payload is invalid: %w", err)
+	}
+	return nil
+}
+
+func validateSessionID(payload SDKPayload) error {
+	if payload.Source != "browser_sdk" {
+		return nil
+	}
+	if payload.SessionID == nil || *payload.SessionID == "" {
+		return errors.New("session_id is required for browser_sdk events")
 	}
 	return nil
 }
