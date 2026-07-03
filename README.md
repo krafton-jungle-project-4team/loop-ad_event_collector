@@ -89,6 +89,7 @@ curl -i -X POST http://localhost:8080/ \
   -H 'X-Request-Id: req_local_001' \
   -d '{
     "project_id": "demo-shoppingmall",
+    "write_key": "public_write_key",
     "schema_version": "hotel_rec_promo.v1",
     "event_id": "evt_local_001",
     "event_name": "hotel_detail_view",
@@ -96,7 +97,7 @@ curl -i -X POST http://localhost:8080/ \
     "source": "browser_sdk",
     "user_id": "u_001",
     "session_id": "s_001",
-    "properties_json": "{\"campaign_id\":\"cmp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"seoul-family\",\"page\":{\"path\":\"/hotels/123\"}}"
+    "properties_json": "{\"campaign_id\":\"cmp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"42\",\"page_path\":\"/hotels/123\",\"page\":{\"path\":\"/hotels/123\"}}"
   }'
 ```
 
@@ -114,9 +115,12 @@ Collector는 Kafka value를 다시 marshal하거나 ClickHouse row 형태로 변
 
 - 최상위 JSON 객체여야 합니다.
 - SDK payload에 없는 최상위 필드는 거부합니다.
-- `project_id`, `schema_version`, `event_id`, `event_name`, `event_time`,
-  `source`, `user_id`, `session_id`, `properties_json`은 비어 있으면 안 됩니다.
-- `schema_version`은 `hotel_rec_promo.v1`, `source`는 `browser_sdk`여야 합니다.
+- `project_id`, `write_key`, `schema_version`, `event_id`, `event_name`, `event_time`,
+  `source`, `user_id`, `properties_json`은 비어 있으면 안 됩니다.
+- `schema_version`은 `hotel_rec_promo.v1`이어야 합니다.
+- `source`는 `browser_sdk` 또는 `redirect`입니다.
+- `browser_sdk` 이벤트는 `session_id`가 필요합니다.
+- `redirect` source는 `session_id`를 null 또는 생략할 수 있습니다.
 - `event_time`은 RFC3339/RFC3339Nano 문자열이어야 합니다.
 - `properties_json`은 JSON 객체 문자열이어야 합니다.
 - `properties_json` 내부 business key는 collector가 검사하지 않습니다.
