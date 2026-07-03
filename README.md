@@ -89,14 +89,14 @@ curl -i -X POST http://localhost:8080/ \
   -H 'X-Request-Id: req_local_001' \
   -d '{
     "project_id": "demo-shoppingmall",
+    "schema_version": "hotel_rec_promo.v1",
     "event_id": "evt_local_001",
+    "event_name": "hotel_detail_view",
+    "event_time": "2026-06-27T10:00:00.000Z",
+    "source": "browser_sdk",
     "user_id": "u_001",
     "session_id": "s_001",
-    "event_time": "2026-06-27T10:00:00.000+09:00",
-    "event_name": "product_view",
-    "campaign_id": "cmp_001",
-    "creative_id": "cr_001",
-    "properties_json": "{\"page\":{\"path\":\"/products/sku-1\"}}"
+    "properties_json": "{\"campaign_id\":\"cmp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"seoul-family\",\"page\":{\"path\":\"/hotels/123\"}}"
   }'
 ```
 
@@ -110,15 +110,16 @@ Collector는 Kafka value를 다시 marshal하거나 ClickHouse row 형태로 변
 
 ## Event Validation
 
-검증 기준은 `loop-ad_event_sdk`의 `LoopAdEventPayload`입니다.
+검증 기준은 `hotel_rec_promo.v1` 공통 envelope입니다.
 
 - 최상위 JSON 객체여야 합니다.
 - SDK payload에 없는 최상위 필드는 거부합니다.
-- `project_id`, `event_id`, `user_id`, `session_id`, `event_time`,
-  `event_name`, `properties_json`은 비어 있으면 안 됩니다.
+- `project_id`, `schema_version`, `event_id`, `event_name`, `event_time`,
+  `source`, `user_id`, `session_id`, `properties_json`은 비어 있으면 안 됩니다.
+- `schema_version`은 `hotel_rec_promo.v1`, `source`는 `browser_sdk`여야 합니다.
 - `event_time`은 RFC3339/RFC3339Nano 문자열이어야 합니다.
 - `properties_json`은 JSON 객체 문자열이어야 합니다.
-- 숫자 필드는 JSON 숫자여야 하며 `quantity`는 0 이상 정수여야 합니다.
+- `properties_json` 내부 business key는 collector가 검사하지 않습니다.
 
 ## Contributing
 
