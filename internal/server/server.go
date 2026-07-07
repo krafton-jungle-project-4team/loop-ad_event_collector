@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -68,6 +69,13 @@ func (s *Server) Routes() http.Handler {
 		MaxAge:         86400,
 	}))
 	router.Get("/health", s.handleHealth)
+	router.Get("/debug/pprof", pprof.Index)
+	router.Get("/debug/pprof/", pprof.Index)
+	router.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	router.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	router.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	router.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	router.Get("/debug/pprof/*", pprof.Index)
 	router.Group(func(router chi.Router) {
 		router.Use(middleware.AllowContentType("application/json"))
 		router.Use(middleware.RequestSize(maxBodyBytes))

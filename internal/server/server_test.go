@@ -27,6 +27,43 @@ func TestHealthReturnsOK(t *testing.T) {
 	}
 }
 
+func TestPprofRoutesAreAvailable(t *testing.T) {
+	app := New(Config{Producer: &fakeProducer{}})
+
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{
+			name: "index",
+			path: "/debug/pprof/",
+			want: "goroutine",
+		},
+		{
+			name: "runtime profile",
+			path: "/debug/pprof/goroutine?debug=1",
+			want: "goroutine profile",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+
+			app.Routes().ServeHTTP(resp, req)
+
+			if resp.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+			}
+			if !strings.Contains(resp.Body.String(), tt.want) {
+				t.Fatalf("body does not contain %q", tt.want)
+			}
+		})
+	}
+}
+
 func TestIngestAcceptsSDKPayloadAtRoot(t *testing.T) {
 	producer := &fakeProducer{}
 	app := New(Config{Producer: producer})
