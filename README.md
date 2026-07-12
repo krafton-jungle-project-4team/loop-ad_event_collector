@@ -19,8 +19,9 @@ topic `loop-ad.events.raw`로 발행하는 서버입니다. 이 서버의 외부
 | `POST` | `/events` | 명시적 ingest path입니다. |
 
 요청 `Content-Type`은 `application/json`이어야 하며 본문은 최대 256 KiB입니다.
-브라우저 SDK 호출을 위해 ingest path는 `OPTIONS` preflight와
-`Access-Control-Allow-Origin: *`를 지원합니다. 요청 body는
+브라우저 SDK 호출을 위해 ingest path는 허용 Origin의 `OPTIONS` preflight를
+지원합니다. `POST /`와 `POST /events`는 `Origin`이 반드시 있어야 하며
+`LOOPAD_ALLOWED_ORIGINS`의 정확한 항목과 일치하지 않으면 `403`을 반환합니다. 요청 body는
 `loop-ad_event_sdk`의 payload 형식으로 검증합니다.
 
 dev 배포 환경의 public base URL은 `https://event.api.dev.loop-ad.org`입니다.
@@ -36,6 +37,7 @@ dev 배포 환경의 public base URL은 `https://event.api.dev.loop-ad.org`입�
 - `400 Bad Request`: 빈 본문, 잘못된 JSON, SDK payload 검증 실패
 - `413 Payload Too Large`: 256 KiB 초과
 - `415 Unsupported Media Type`: `application/json`이 아닌 Content-Type
+- `403 Forbidden`: Origin 누락 또는 allowlist 불일치
 - `503 Service Unavailable`: Kafka 발행 실패
 
 ## Required Env
@@ -53,6 +55,7 @@ dev 배포 환경의 public base URL은 `https://event.api.dev.loop-ad.org`입�
 | `LOOPAD_KAFKA_USERNAME` | `event-collector` | `SASL_PLAINTEXT`에서 필요한 Kafka username |
 | `LOOPAD_KAFKA_PASSWORD` | secret value | `SASL_PLAINTEXT`에서 필요한 Kafka password |
 | `LOOPAD_EVENT_TOPIC` | `loop-ad.events.raw` | raw event Kafka topic |
+| `LOOPAD_ALLOWED_ORIGINS` | `https://demo-shoppingmall.dev.loop-ad.org` | comma-separated ingest Origin allowlist |
 
 서버는 시작하자마자 `.env` 파일이 있으면 먼저 로드한 뒤, 실제 환경변수 전체를
 파싱하고 검증합니다. `.env`가 없으면 ECS처럼 주입된 환경변수만 사용합니다.
@@ -86,6 +89,7 @@ event ingest:
 ```bash
 curl -i -X POST http://localhost:8080/ \
   -H 'Content-Type: application/json' \
+  -H 'Origin: https://demo-shoppingmall.dev.loop-ad.org' \
   -H 'X-Request-Id: req_local_001' \
   -d '{
     "project_id": "demo-shoppingmall",

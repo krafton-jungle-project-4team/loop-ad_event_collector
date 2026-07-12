@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -51,6 +52,7 @@ LOOPAD_KAFKA_SASL_MECHANISM=SCRAM-SHA-512
 LOOPAD_KAFKA_USERNAME=event-collector
 LOOPAD_KAFKA_PASSWORD=test-password
 LOOPAD_EVENT_TOPIC=loop-ad.events.raw
+LOOPAD_ALLOWED_ORIGINS=https://demo-shoppingmall.dev.loop-ad.org
 `)
 	if err := os.WriteFile(filepath.Join(dir, ".env"), dotenv, 0o600); err != nil {
 		t.Fatalf("write .env: %v", err)
@@ -83,6 +85,40 @@ func TestLoadRejectsMissingEnv(t *testing.T) {
 	_, err := Load()
 	if err == nil {
 		t.Fatal("Load() error = nil, want missing env error")
+	}
+}
+
+func TestLoadRejectsMissingOrEmptyAllowedOrigins(t *testing.T) {
+	for _, value := range []string{"", "   "} {
+		t.Run(fmt.Sprintf("value=%q", value), func(t *testing.T) {
+			chdirTemp(t)
+			setConfigEnv(t, map[string]string{"LOOPAD_ALLOWED_ORIGINS": value})
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load() error = nil, want allowed origins error")
+			}
+		})
+	}
+}
+
+func TestLoadNormalizesAndValidatesAllowedOrigins(t *testing.T) {
+	chdirTemp(t)
+	setConfigEnv(t, map[string]string{
+		"LOOPAD_ALLOWED_ORIGINS": " https://demo-shoppingmall.dev.loop-ad.org ,http://localhost:5173,https://demo-shoppingmall.dev.loop-ad.org",
+	})
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(cfg.AllowedOrigins) != 2 {
+		t.Fatalf("AllowedOrigins = %#v", cfg.AllowedOrigins)
+	}
+
+	setConfigEnv(t, map[string]string{"LOOPAD_ALLOWED_ORIGINS": "https://example.com/path"})
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() error = nil, want invalid origin error")
 	}
 }
 
@@ -159,6 +195,7 @@ func setConfigEnv(t *testing.T, overrides map[string]string) {
 		"LOOPAD_KAFKA_USERNAME":          "event-collector",
 		"LOOPAD_KAFKA_PASSWORD":          "test-password",
 		"LOOPAD_EVENT_TOPIC":             "loop-ad.events.raw",
+		"LOOPAD_ALLOWED_ORIGINS":         "https://demo-shoppingmall.dev.loop-ad.org",
 	}
 	maps.Copy(values, overrides)
 	for key, value := range values {
@@ -176,6 +213,7 @@ var configEnvKeys = []string{
 	"LOOPAD_KAFKA_USERNAME",
 	"LOOPAD_KAFKA_PASSWORD",
 	"LOOPAD_EVENT_TOPIC",
+	"LOOPAD_ALLOWED_ORIGINS",
 }
 
 func chdirTemp(t *testing.T) string {
