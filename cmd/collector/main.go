@@ -49,8 +49,9 @@ func main() {
 	}()
 
 	app := server.New(server.Config{
-		Producer: kafkaProducer,
-		Logger:   logger,
+		Producer:       kafkaProducer,
+		Logger:         logger,
+		AllowedOrigins: cfg.AllowedOrigins,
 	})
 
 	httpServer := &http.Server{

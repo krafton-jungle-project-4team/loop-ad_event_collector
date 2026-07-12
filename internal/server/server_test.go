@@ -13,7 +13,7 @@ import (
 )
 
 func TestHealthReturnsOK(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 
@@ -28,7 +28,7 @@ func TestHealthReturnsOK(t *testing.T) {
 }
 
 func TestPprofRoutesAreAvailable(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 
 	tests := []struct {
 		name string
@@ -66,7 +66,7 @@ func TestPprofRoutesAreAvailable(t *testing.T) {
 
 func TestIngestAcceptsSDKPayloadAtRoot(t *testing.T) {
 	producer := &fakeProducer{}
-	app := New(Config{Producer: producer})
+	app := newTestServer(producer)
 	body := sdkPayload
 
 	resp := httptest.NewRecorder()
@@ -89,19 +89,20 @@ func TestIngestAcceptsSDKPayloadAtRoot(t *testing.T) {
 	if !bytes.Equal(producer.messages[0].Value, []byte(body)) {
 		t.Fatalf("message value = %s", producer.messages[0].Value)
 	}
-	if resp.Header().Get("Access-Control-Allow-Origin") != "*" {
-		t.Fatalf("missing cors header")
+	if resp.Header().Get("Access-Control-Allow-Origin") != allowedOrigin {
+		t.Fatalf("cors header = %q", resp.Header().Get("Access-Control-Allow-Origin"))
 	}
 }
 
 func TestIngestAcceptsRedirectPayloadAtRoot(t *testing.T) {
 	producer := &fakeProducer{}
-	app := New(Config{Producer: producer})
+	app := newTestServer(producer)
 	body := redirectPayload
 
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", allowedOrigin)
 	req.Header.Set("X-Request-Id", "req_redirect_001")
 
 	app.Routes().ServeHTTP(resp, req)
@@ -118,11 +119,12 @@ func TestIngestAcceptsRedirectPayloadAtRoot(t *testing.T) {
 }
 
 func TestIngestAcceptsEventsPath(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(sdkPayload))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", allowedOrigin)
 	req.Header.Set("X-Request-Id", "req_001")
 
 	app.Routes().ServeHTTP(resp, req)
@@ -133,7 +135,7 @@ func TestIngestAcceptsEventsPath(t *testing.T) {
 }
 
 func TestOptionsReturnsNoContentForIngestPath(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodOptions, "/events", nil)
 	req.Header.Set("Origin", "https://demo-shoppingmall.dev.loop-ad.org")
@@ -147,10 +149,11 @@ func TestOptionsReturnsNoContentForIngestPath(t *testing.T) {
 }
 
 func TestIngestRejectsInvalidSDKPayload(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"event_id":"evt_001"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", allowedOrigin)
 
 	app.Routes().ServeHTTP(resp, req)
 
@@ -160,10 +163,11 @@ func TestIngestRejectsInvalidSDKPayload(t *testing.T) {
 }
 
 func TestIngestRejectsUnsupportedContentType(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Origin", allowedOrigin)
 
 	app.Routes().ServeHTTP(resp, req)
 
@@ -173,10 +177,11 @@ func TestIngestRejectsUnsupportedContentType(t *testing.T) {
 }
 
 func TestIngestRejectsOversizedBody(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{}})
+	app := newTestServer(&fakeProducer{})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(strings.Repeat("x", int(maxBodyBytes)+1)))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", allowedOrigin)
 
 	app.Routes().ServeHTTP(resp, req)
 
@@ -186,10 +191,11 @@ func TestIngestRejectsOversizedBody(t *testing.T) {
 }
 
 func TestIngestReturnsUnavailableWhenProducerFails(t *testing.T) {
-	app := New(Config{Producer: &fakeProducer{err: errors.New("kafka down")}})
+	app := newTestServer(&fakeProducer{err: errors.New("kafka down")})
 	resp := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(sdkPayload))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", allowedOrigin)
 	req.Header.Set("X-Request-Id", "req_001")
 
 	app.Routes().ServeHTTP(resp, req)
@@ -197,6 +203,47 @@ func TestIngestReturnsUnavailableWhenProducerFails(t *testing.T) {
 	if resp.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", resp.Code, http.StatusServiceUnavailable)
 	}
+}
+
+func TestIngestRejectsMissingOrDeniedOrigin(t *testing.T) {
+	tests := []struct {
+		name   string
+		origin string
+	}{
+		{name: "missing"},
+		{name: "denied", origin: "https://attacker.example"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			producer := &fakeProducer{}
+			app := newTestServer(producer)
+			resp := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(sdkPayload))
+			req.Header.Set("Content-Type", "application/json")
+			if tt.origin != "" {
+				req.Header.Set("Origin", tt.origin)
+			}
+
+			app.Routes().ServeHTTP(resp, req)
+
+			if resp.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+			}
+			if len(producer.messages) != 0 {
+				t.Fatalf("messages = %d, want 0", len(producer.messages))
+			}
+		})
+	}
+}
+
+const allowedOrigin = "https://demo-shoppingmall.dev.loop-ad.org"
+
+func newTestServer(producer Producer) *Server {
+	return New(Config{
+		Producer:       producer,
+		AllowedOrigins: []string{allowedOrigin},
+	})
 }
 
 type fakeProducer struct {

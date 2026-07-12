@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/go-playground/validator/v10"
@@ -23,6 +25,7 @@ type Config struct {
 	KafkaUsername         string   `env:"LOOPAD_KAFKA_USERNAME" validate:"required"`
 	KafkaPassword         string   `env:"LOOPAD_KAFKA_PASSWORD" validate:"required"`
 	EventTopic            string   `env:"LOOPAD_EVENT_TOPIC" validate:"required"`
+	AllowedOrigins        []string `env:"LOOPAD_ALLOWED_ORIGINS" envSeparator:"," validate:"required,min=1,dive,required"`
 }
 
 // Load는 .env를 먼저 반영한 뒤 환경변수를 파싱하고 필수 설정을 검증합니다.
@@ -41,8 +44,33 @@ func Load() (Config, error) {
 	if err := validate.Struct(cfg); err != nil {
 		return Config{}, fmt.Errorf("config validation failed: %w", err)
 	}
+	if err := normalizeAllowedOrigins(&cfg); err != nil {
+		return Config{}, err
+	}
 
 	return cfg, nil
+}
+
+func normalizeAllowedOrigins(cfg *Config) error {
+	seen := make(map[string]struct{}, len(cfg.AllowedOrigins))
+	origins := make([]string, 0, len(cfg.AllowedOrigins))
+	for _, rawOrigin := range cfg.AllowedOrigins {
+		origin := strings.TrimSpace(rawOrigin)
+		parsed, err := url.Parse(origin)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+			return fmt.Errorf("config validation failed: LOOPAD_ALLOWED_ORIGINS contains invalid origin %q", origin)
+		}
+		if _, exists := seen[origin]; exists {
+			continue
+		}
+		seen[origin] = struct{}{}
+		origins = append(origins, origin)
+	}
+	if len(origins) == 0 {
+		return fmt.Errorf("config validation failed: LOOPAD_ALLOWED_ORIGINS must not be empty")
+	}
+	cfg.AllowedOrigins = origins
+	return nil
 }
 
 // ListenAddr은 HTTP 서버가 바인딩할 주소를 반환합니다.

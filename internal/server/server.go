@@ -27,14 +27,17 @@ type Producer interface {
 
 // Config는 HTTP 서버 생성에 필요한 의존성입니다.
 type Config struct {
-	Producer Producer
-	Logger   *slog.Logger
+	Producer       Producer
+	Logger         *slog.Logger
+	AllowedOrigins []string
 }
 
 // Server는 HTTP 요청을 검증하고 Kafka 프로듀서로 넘기는 collector 애플리케이션입니다.
 type Server struct {
-	producer Producer
-	logger   *slog.Logger
+	producer       Producer
+	logger         *slog.Logger
+	allowedOrigins map[string]struct{}
+	corsOrigins    []string
 }
 
 type acceptedResponse struct {
@@ -52,9 +55,15 @@ func New(cfg Config) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	allowedOrigins := make(map[string]struct{}, len(cfg.AllowedOrigins))
+	for _, origin := range cfg.AllowedOrigins {
+		allowedOrigins[origin] = struct{}{}
+	}
 	return &Server{
-		producer: cfg.Producer,
-		logger:   logger,
+		producer:       cfg.Producer,
+		logger:         logger,
+		allowedOrigins: allowedOrigins,
+		corsOrigins:    append([]string(nil), cfg.AllowedOrigins...),
 	}
 }
 
@@ -63,7 +72,7 @@ func (s *Server) Routes() http.Handler {
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
 	router.Use(cors.Handler(cors.Options{
-		AllowedOrigins: []string{"*"},
+		AllowedOrigins: s.corsOrigins,
 		AllowedMethods: []string{http.MethodPost, http.MethodOptions},
 		AllowedHeaders: []string{"Content-Type", "X-Request-Id"},
 		MaxAge:         86400,
@@ -77,12 +86,24 @@ func (s *Server) Routes() http.Handler {
 	router.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	router.Get("/debug/pprof/*", pprof.Index)
 	router.Group(func(router chi.Router) {
+		router.Use(s.requireAllowedOrigin)
 		router.Use(middleware.AllowContentType("application/json"))
 		router.Use(middleware.RequestSize(maxBodyBytes))
 		router.Post("/", s.handleIngest)
 		router.Post("/events", s.handleIngest)
 	})
 	return router
+}
+
+func (s *Server) requireAllowedOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if _, allowed := s.allowedOrigins[origin]; !allowed {
+			renderError(w, r, http.StatusForbidden, "origin_forbidden", "request Origin is required and must be allowed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // handleHealth는 로드밸런서와 컨테이너 상태 확인용 응답을 반환합니다.
