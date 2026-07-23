@@ -1,0 +1,2 @@
+{"external_user_id":"customer-001","schema_version":"hotel_rec_promo.v1","event_id":"evt-private-001","event_name":"hotel_search","event_time":"2026-07-23T10:00:00Z","session_id":null,"consent_status":"granted","properties":{"destination_id":"jeju","checkin_month":8}}
+{"external_user_id":"customer-002","schema_version":"hotel_rec_promo.v1","event_id":"evt-private-002","event_name":"hotel_detail_view","event_time":"2026-07-23T10:01:00Z","session_id":null,"consent_status":"granted","properties":{"destination_id":"okinawa","hotel_id":"hotel-demo-002"}}
