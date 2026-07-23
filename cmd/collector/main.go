@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/krafton-jungle-project-4team/loop-ad_event_collector/internal/config"
+	"github.com/krafton-jungle-project-4team/loop-ad_event_collector/internal/privateauth"
 	"github.com/krafton-jungle-project-4team/loop-ad_event_collector/internal/producer"
 	"github.com/krafton-jungle-project-4team/loop-ad_event_collector/internal/server"
 )
@@ -27,6 +28,10 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := config.Load()
+	if err != nil {
+		fatal(logger, err)
+	}
+	privateConnectorTokens, err := privateauth.LoadOptionalCredentials()
 	if err != nil {
 		fatal(logger, err)
 	}
@@ -49,9 +54,10 @@ func main() {
 	}()
 
 	app := server.New(server.Config{
-		Producer:       kafkaProducer,
-		Logger:         logger,
-		AllowedOrigins: cfg.AllowedOrigins,
+		Producer:               kafkaProducer,
+		Logger:                 logger,
+		AllowedOrigins:         cfg.AllowedOrigins,
+		PrivateConnectorTokens: privateConnectorTokens,
 	})
 
 	httpServer := &http.Server{

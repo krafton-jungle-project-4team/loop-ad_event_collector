@@ -205,6 +205,51 @@ func TestIngestReturnsUnavailableWhenProducerFails(t *testing.T) {
 	}
 }
 
+func TestPrivateIngestAcceptsAuthenticatedPseudonymousEvent(t *testing.T) {
+	producer := &fakeProducer{}
+	app := New(Config{
+		Producer:               producer,
+		AllowedOrigins:         []string{allowedOrigin},
+		PrivateConnectorTokens: map[string]string{"demo_project": "connector-token"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/private/v2/events", strings.NewReader(privacyPayload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer connector-token")
+	resp := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+	}
+	if len(producer.messages) != 1 {
+		t.Fatalf("messages = %d, want 1", len(producer.messages))
+	}
+	if string(producer.messages[0].Key) != "demo_project" {
+		t.Fatalf("message key = %q", producer.messages[0].Key)
+	}
+	if strings.Contains(string(producer.messages[0].Value), "external_user_id") {
+		t.Fatal("published event contains an external user id")
+	}
+}
+
+func TestPrivateIngestRejectsMissingCredentialsWithoutAffectingServer(t *testing.T) {
+	producer := &fakeProducer{}
+	app := newTestServer(producer)
+	req := httptest.NewRequest(http.MethodPost, "/private/v2/events", strings.NewReader(privacyPayload))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+	}
+	if len(producer.messages) != 0 {
+		t.Fatalf("messages = %d, want 0", len(producer.messages))
+	}
+}
+
 func TestIngestRejectsMissingOrDeniedOrigin(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -270,6 +315,26 @@ const sdkPayload = `{
 	"user_id":"u_001",
 	"session_id":"s_001",
 	"properties_json":"{\"campaign_id\":\"cmp_001\",\"ad_experiment_id\":\"ad_exp_001\",\"hotel_cluster\":\"42\",\"page_path\":\"/hotels/123\",\"page\":{\"path\":\"/hotels/123\"},\"sdk\":{\"name\":\"loop-ad_event_sdk\"}}"
+}`
+
+const privacyPayload = `{
+	"envelope_version":"privacy-event.v2",
+	"project_id":"demo_project",
+	"schema_version":"hotel_rec_promo.v1",
+	"event_id":"evt_private_001",
+	"event_name":"hotel_search",
+	"event_time":"2026-07-23T10:00:00Z",
+	"source":"private_connector",
+	"subject_id":"sub_15d6d4bda1882ae636a857db0c4932223a8d321d8020374cf9edcbb71f5e2963",
+	"identity_namespace":"hotel-customer",
+	"identity_key_version":"key-v1",
+	"session_id":null,
+	"consent":{
+		"status":"granted",
+		"policy_version":"privacy-policy.v1",
+		"purpose_ids":["personalized_marketing"]
+	},
+	"properties":{"destination_id":"jeju"}
 }`
 
 const redirectPayload = `{
