@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -27,9 +29,10 @@ type Producer interface {
 
 // Config는 HTTP 서버 생성에 필요한 의존성입니다.
 type Config struct {
-	Producer       Producer
-	Logger         *slog.Logger
-	AllowedOrigins []string
+	Producer               Producer
+	Logger                 *slog.Logger
+	AllowedOrigins         []string
+	PrivateConnectorTokens map[string]string
 }
 
 // Server는 HTTP 요청을 검증하고 Kafka 프로듀서로 넘기는 collector 애플리케이션입니다.
@@ -38,6 +41,7 @@ type Server struct {
 	logger         *slog.Logger
 	allowedOrigins map[string]struct{}
 	corsOrigins    []string
+	privateTokens  map[string]string
 }
 
 type acceptedResponse struct {
@@ -64,6 +68,7 @@ func New(cfg Config) *Server {
 		logger:         logger,
 		allowedOrigins: allowedOrigins,
 		corsOrigins:    append([]string(nil), cfg.AllowedOrigins...),
+		privateTokens:  copyStringMap(cfg.PrivateConnectorTokens),
 	}
 }
 
@@ -91,6 +96,11 @@ func (s *Server) Routes() http.Handler {
 		router.Use(middleware.RequestSize(maxBodyBytes))
 		router.Post("/", s.handleIngest)
 		router.Post("/events", s.handleIngest)
+	})
+	router.Group(func(router chi.Router) {
+		router.Use(middleware.AllowContentType("application/json"))
+		router.Use(middleware.RequestSize(maxBodyBytes))
+		router.Post("/private/v2/events", s.handlePrivateIngest)
 	})
 	return router
 }
@@ -136,6 +146,73 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, acceptedResponse{
 		Accepted: 1,
 	})
+}
+
+// handlePrivateIngest는 고객사 Connector가 가명처리한 v2 이벤트만 인증 후 발행합니다.
+func (s *Server) handlePrivateIngest(w http.ResponseWriter, r *http.Request) {
+	body, status, err := readBody(r)
+	if err != nil {
+		renderError(w, r, status, "bad_request", err.Error())
+		return
+	}
+
+	payload, normalized, err := event.ParsePrivacyPayload(body)
+	if err != nil {
+		renderError(w, r, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if !s.authorizePrivateConnector(payload.ProjectID, r.Header.Get("Authorization")) {
+		renderError(w, r, http.StatusUnauthorized, "private_connector_unauthorized", "private connector authentication failed")
+		return
+	}
+
+	requestID := middleware.GetReqID(r.Context())
+	if err := s.producer.Produce(r.Context(), producer.Message{
+		Key:   []byte(payload.ProjectID),
+		Value: normalized,
+	}); err != nil {
+		s.logger.Error("private event publish failed",
+			"error", err,
+			"request_id", requestID,
+			"project_id", payload.ProjectID,
+			"event_name", payload.EventName,
+		)
+		renderError(w, r, http.StatusServiceUnavailable, "service_unavailable", "event publish failed")
+		return
+	}
+
+	s.logger.Info("private event accepted",
+		"request_id", requestID,
+		"project_id", payload.ProjectID,
+		"event_name", payload.EventName,
+		"body_bytes", len(normalized),
+	)
+	render.Status(r, http.StatusAccepted)
+	render.JSON(w, r, acceptedResponse{Accepted: 1})
+}
+
+func (s *Server) authorizePrivateConnector(projectID string, authorization string) bool {
+	const prefix = "Bearer "
+	if !strings.HasPrefix(authorization, prefix) {
+		return false
+	}
+	expected, exists := s.privateTokens[projectID]
+	if !exists {
+		return false
+	}
+	actual := strings.TrimSpace(strings.TrimPrefix(authorization, prefix))
+	return subtle.ConstantTimeCompare([]byte(actual), []byte(expected)) == 1
+}
+
+func copyStringMap(value map[string]string) map[string]string {
+	if value == nil {
+		return nil
+	}
+	result := make(map[string]string, len(value))
+	for key, item := range value {
+		result[key] = item
+	}
+	return result
 }
 
 // readBody는 요청 본문을 읽고 chi RequestSize 제한 초과와 빈 본문을 구분합니다.
